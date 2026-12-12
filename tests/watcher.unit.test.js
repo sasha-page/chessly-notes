@@ -36,3 +36,39 @@ describe("scheduleRead", () => {
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("stop", () => {
+  test("cancels the read still waiting", () => {
+    vi.useFakeTimers();
+    const findBoard = vi
+      .spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board" });
+    watcher = createWatcher(); // not started, so not watching the page
+
+    watcher.scheduleRead(100);
+    watcher.stop();
+
+    vi.advanceTimersByTime(100);
+    expect(findBoard).not.toHaveBeenCalled();
+  });
+
+  test("a page change after stop doesn't lead to a read", async () => {
+    vi.useFakeTimers();
+    const findBoard = vi
+      .spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board" });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    watcher = createWatcher();
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read, so none is waiting
+    expect(findBoard).toHaveBeenCalledTimes(1);
+
+    watcher.stop();
+    document.body.appendChild(document.createElement("div"));
+
+    // Async, so a MutationObserver callback would get its chance to run.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+});
