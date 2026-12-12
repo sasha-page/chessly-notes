@@ -13,6 +13,7 @@ let watcher = null; // the watcher the current test made
 afterEach(() => {
   watcher?.stop();
   watcher = null;
+  document.body.replaceChildren(); // remove anything the test added to the page
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -70,5 +71,107 @@ describe("stop", () => {
     // Async, so a MutationObserver callback would get its chance to run.
     await vi.advanceTimersByTimeAsync(1000);
     expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("start", () => {
+  // The waits use advanceTimersByTimeAsync, so the MutationObserver callback
+  // gets its chance to run.
+
+  /**
+   * Switches to fake timers, replaces findBoard and silences the console,
+   * then makes a watcher and starts it. Anything the test needs on the page
+   * before start goes in first.
+   */
+  function startWatcher() {
+    vi.useFakeTimers();
+    const findBoard = vi
+      .spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    watcher = createWatcher();
+    watcher.start();
+    return { findBoard, log };
+  }
+
+  test("reads the board straight away", async () => {
+    const { findBoard } = startWatcher();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("logs that it has loaded", () => {
+    const { log } = startWatcher();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("[chess-notes]", "loaded");
+  });
+
+  test("a page change leads to a read 150ms later", async () => {
+    const { findBoard } = startWatcher();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+
+    document.body.appendChild(document.createElement("div"));
+
+    await vi.advanceTimersByTimeAsync(149);
+    expect(findBoard).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(findBoard).toHaveBeenCalledTimes(2);
+  });
+
+  test("a burst of changes leads to one read", async () => {
+    const { findBoard } = startWatcher();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(100);
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(findBoard).toHaveBeenCalledTimes(2);
+  });
+
+  for (const [attribute, value] of [
+    ["style", "color: red"],
+    ["id", "changed"],
+    ["class", "changed"],
+  ]) {
+    test(`a change to ${attribute} leads to a read`, async () => {
+      const element = document.body.appendChild(document.createElement("div"));
+      const { findBoard } = startWatcher();
+      await vi.advanceTimersByTimeAsync(0); // the first read
+
+      element.setAttribute(attribute, value);
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(findBoard).toHaveBeenCalledTimes(2);
+    });
+  }
+
+  test("a change to another attribute doesn't lead to a read", async () => {
+    const element = document.body.appendChild(document.createElement("div"));
+    const { findBoard } = startWatcher();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+
+    element.setAttribute("data-test", "changed");
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("a change deep inside the page leads to a read 150ms later", async () => {
+    const inner = document.createElement("div");
+    document.body.appendChild(document.createElement("div")).appendChild(inner);
+    const { findBoard } = startWatcher();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+
+    inner.appendChild(document.createElement("div"));
+
+    await vi.advanceTimersByTimeAsync(149);
+    expect(findBoard).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(findBoard).toHaveBeenCalledTimes(2);
   });
 });
