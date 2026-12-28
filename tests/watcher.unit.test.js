@@ -216,4 +216,15 @@ describe("readNow", () => {
 
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
+
+  test("warns once when it can't find the board for the same reason twice", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 3 boards" });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
