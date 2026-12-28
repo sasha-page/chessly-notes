@@ -398,4 +398,17 @@ describe("readNow", () => {
     vi.advanceTimersByTime(1);
     expect(readBoard).toHaveBeenCalledTimes(2);
   });
+
+  test("doesn't warn while retries remain", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "two pieces on e4" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS - 1);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
