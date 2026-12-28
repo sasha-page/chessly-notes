@@ -503,4 +503,26 @@ describe("readNow", () => {
 
     expect(log).toHaveBeenCalledTimes(2);
   });
+
+  test("a retry finds the board again", () => {
+    makeWatcher();
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: true, board: first })
+      .mockReturnValueOnce({ ok: true, board: second });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "two pieces on d5" })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/3P4/PPP1PPPP/RNBQKBNR",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS);
+
+    expect(readBoard).toHaveBeenCalledTimes(2);
+    expect(readBoard.mock.calls[1][0]).toBe(second);
+  });
 });
