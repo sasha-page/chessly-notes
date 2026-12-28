@@ -264,4 +264,20 @@ describe("readNow", () => {
       [LOG_PREFIX, "couldn't find the board:", "found 4 boards"],
     ]);
   });
+
+  test("reads the board it found", () => {
+    makeWatcher();
+    const board = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard").mockReturnValue({ ok: true, board });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+
+    expect(readBoard).toHaveBeenCalledTimes(1);
+    expect(readBoard).toHaveBeenCalledWith(board);
+  });
 });
