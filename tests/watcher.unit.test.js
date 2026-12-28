@@ -411,4 +411,24 @@ describe("readNow", () => {
 
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test("warns once the retries run out", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "can't tell which way up the board is" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS);
+    vi.advanceTimersByTime(1000);
+
+    expect(readBoard).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "couldn't read the board:",
+      "can't tell which way up the board is",
+    );
+  });
 });
