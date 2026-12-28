@@ -455,4 +455,29 @@ describe("readNow", () => {
 
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test("a retry that works logs the position", () => {
+    const { log, warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "no pieces found" })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/7N/PPPPPPPP/RNBQKB1R",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pppppppp/8/8/8/7N/PPPPPPPP/RNBQKB1R",
+      "(White at bottom)",
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
