@@ -338,4 +338,29 @@ describe("readNow", () => {
 
     expect(log).toHaveBeenCalledTimes(1);
   });
+
+  test("logs a new position", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR",
+        orientation: "white",
+      })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppp1p/6p1/8/8/6P1/PPPPPP1P/RNBQKBNR",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log.mock.calls).toEqual([
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR", "(White at bottom)"],
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppp1p/6p1/8/8/6P1/PPPPPP1P/RNBQKBNR", "(White at bottom)"],
+    ]);
+  });
 });
