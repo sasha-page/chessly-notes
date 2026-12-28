@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, afterEach } from "vitest";
 import { ChessNotesPosition } from "../src/position.js";
-import { createWatcher } from "../src/watcher.js";
+import { createWatcher, LOG_PREFIX, SETTLE_MS } from "../src/watcher.js";
 
 /*
  * Unit tests for the watcher in src/watcher.js. Each test makes its own
@@ -106,16 +106,16 @@ describe("start", () => {
     const { log } = startWatcher();
 
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith("[chess-notes]", "loaded");
+    expect(log).toHaveBeenCalledWith(LOG_PREFIX, "loaded");
   });
 
-  test("a page change leads to a read 150ms later", async () => {
+  test("a page change leads to a read SETTLE_MS later", async () => {
     const { findBoard } = startWatcher();
     await vi.advanceTimersByTimeAsync(0); // the first read
 
     document.body.appendChild(document.createElement("div"));
 
-    await vi.advanceTimersByTimeAsync(149);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
     expect(findBoard).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(findBoard).toHaveBeenCalledTimes(2);
@@ -126,9 +126,9 @@ describe("start", () => {
     await vi.advanceTimersByTimeAsync(0); // the first read
 
     document.body.appendChild(document.createElement("div"));
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1); // just before the read
     document.body.appendChild(document.createElement("div"));
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
     expect(findBoard).toHaveBeenCalledTimes(2);
   });
@@ -144,7 +144,7 @@ describe("start", () => {
       await vi.advanceTimersByTimeAsync(0); // the first read
 
       element.setAttribute(attribute, value);
-      await vi.advanceTimersByTimeAsync(150);
+      await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
       expect(findBoard).toHaveBeenCalledTimes(2);
     });
@@ -156,12 +156,12 @@ describe("start", () => {
     await vi.advanceTimersByTimeAsync(0); // the first read
 
     element.setAttribute("data-test", "changed");
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
 
-  test("a change deep inside the page leads to a read 150ms later", async () => {
+  test("a change deep inside the page leads to a read SETTLE_MS later", async () => {
     const inner = document.createElement("div");
     document.body.appendChild(document.createElement("div")).appendChild(inner);
     const { findBoard } = startWatcher();
@@ -169,7 +169,7 @@ describe("start", () => {
 
     inner.appendChild(document.createElement("div"));
 
-    await vi.advanceTimersByTimeAsync(149);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
     expect(findBoard).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(findBoard).toHaveBeenCalledTimes(2);
