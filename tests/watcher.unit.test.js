@@ -301,4 +301,25 @@ describe("readNow", () => {
       "(White at bottom)",
     );
   });
+
+  test("logs the position with Black at the bottom", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR",
+      orientation: "black",
+    });
+
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR",
+      "(Black at bottom)",
+    );
+  });
 });
