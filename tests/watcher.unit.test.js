@@ -227,4 +227,19 @@ describe("readNow", () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  test("warns again when it can't find the board for a new reason", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: false, reason: "no board found" })
+      .mockReturnValueOnce({ ok: false, reason: "found 2 boards" });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't find the board:", "no board found"],
+      [LOG_PREFIX, "couldn't find the board:", "found 2 boards"],
+    ]);
+  });
 });
