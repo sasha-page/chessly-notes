@@ -383,4 +383,19 @@ describe("readNow", () => {
 
     expect(log).toHaveBeenCalledTimes(2);
   });
+
+  test("retries a failed read RETRY_MS later", () => {
+    makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "no pieces found" });
+
+    watcher.internals.readNow();
+
+    vi.advanceTimersByTime(RETRY_MS - 1);
+    expect(readBoard).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(readBoard).toHaveBeenCalledTimes(2);
+  });
 });
