@@ -242,4 +242,26 @@ describe("readNow", () => {
       [LOG_PREFIX, "couldn't find the board:", "found 2 boards"],
     ]);
   });
+
+  test("warns again for the same reason after the board was found", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: false, reason: "found 4 boards" })
+      .mockReturnValueOnce({ ok: true, board: document.createElement("div") })
+      .mockReturnValueOnce({ ok: false, reason: "found 4 boards" });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't find the board:", "found 4 boards"],
+      [LOG_PREFIX, "couldn't find the board:", "found 4 boards"],
+    ]);
+  });
 });
