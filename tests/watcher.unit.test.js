@@ -322,4 +322,20 @@ describe("readNow", () => {
       "(Black at bottom)",
     );
   });
+
+  test("doesn't log the same position twice", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+  });
 });
