@@ -46,6 +46,7 @@ export function createWatcher() {
         retries++;
         scheduleRead(RETRY_MS);
       } else {
+        lastPlacement = null;
         console.warn(LOG_PREFIX, "couldn't read the board:", result.reason);
       }
       return;
