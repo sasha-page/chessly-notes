@@ -363,4 +363,24 @@ describe("readNow", () => {
       [LOG_PREFIX, "position:", "rnbqkbnr/pppppp1p/6p1/8/8/6P1/PPPPPP1P/RNBQKBNR", "(White at bottom)"],
     ]);
   });
+
+  test("logs the same position again after the board was lost", () => {
+    const { log } = makeWatcher();
+    const board = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: true, board })
+      .mockReturnValueOnce({ ok: false, reason: "no board found" })
+      .mockReturnValueOnce({ ok: true, board });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(2);
+  });
 });
