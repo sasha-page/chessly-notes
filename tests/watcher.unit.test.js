@@ -480,4 +480,27 @@ describe("readNow", () => {
     );
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test("logs the same position again after the retries run out", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const position = {
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR",
+      orientation: "white",
+    };
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValueOnce(position);
+    for (let i = 0; i < MAX_RETRIES + 1; i++) {
+      readBoard.mockReturnValueOnce({ ok: false, reason: "unknown piece \"X\" (id x1)" });
+    }
+    readBoard.mockReturnValueOnce(position);
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS); // the retries run out
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(2);
+  });
 });
