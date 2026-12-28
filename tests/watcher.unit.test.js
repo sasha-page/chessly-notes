@@ -280,4 +280,25 @@ describe("readNow", () => {
     expect(readBoard).toHaveBeenCalledTimes(1);
     expect(readBoard).toHaveBeenCalledWith(board);
   });
+
+  test("logs the position", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR",
+      "(White at bottom)",
+    );
+  });
 });
