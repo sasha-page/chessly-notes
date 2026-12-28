@@ -1,9 +1,10 @@
 import { ChessNotesPosition } from "./position.js";
 
-const LOG_PREFIX = "[chess-notes]";
-const SETTLE_MS = 150; // wait this long after the last change before reading
-const RETRY_MS = 250; // if the board couldn't be read, try again after this
-const MAX_RETRIES = 8;
+// Exported so the tests can use them rather than repeat their values.
+export const LOG_PREFIX = "[chess-notes]";
+export const SETTLE_MS = 150; // wait this long after the last change before reading
+export const RETRY_MS = 250; // if the board couldn't be read, try again after this
+export const MAX_RETRIES = 8;
 
 /**
  * A new watcher, not yet started. Once started, it watches the page for board
