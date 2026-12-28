@@ -82,5 +82,5 @@ export function createWatcher() {
     clearTimeout(timer);
   }
 
-  return { start, stop, scheduleRead };
+  return { start, stop, scheduleRead, internals: { readNow } }; // internals are for testing
 }
