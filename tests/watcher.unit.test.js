@@ -431,4 +431,28 @@ describe("readNow", () => {
       "can't tell which way up the board is",
     );
   });
+
+  test("a read that works resets the retries", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard");
+    for (let i = 0; i < MAX_RETRIES; i++) {
+      readBoard.mockReturnValueOnce({ ok: false, reason: "piece N is between squares" });
+    }
+    readBoard
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/2N5/PPPPPPPP/R1BQKBNR",
+        orientation: "white",
+      })
+      .mockReturnValue({ ok: false, reason: "piece N is between squares" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS); // the last retry works
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS - 1); // just before its last retry
+
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
