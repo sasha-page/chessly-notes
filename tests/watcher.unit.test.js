@@ -205,4 +205,15 @@ describe("readNow", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "couldn't find the board:", "no board found");
   });
+
+  test("doesn't retry when it can't find the board", () => {
+    makeWatcher();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 2 boards" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(1000);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
 });
