@@ -1,6 +1,12 @@
 import { describe, test, expect, vi, afterEach } from "vitest";
 import { ChessNotesPosition } from "../src/position.js";
-import { createWatcher, LOG_PREFIX, SETTLE_MS } from "../src/watcher.js";
+import {
+  createWatcher,
+  LOG_PREFIX,
+  SETTLE_MS,
+  RETRY_MS,
+  MAX_RETRIES,
+} from "../src/watcher.js";
 
 /*
  * Unit tests for the watcher in src/watcher.js. Each test makes its own
@@ -173,5 +179,30 @@ describe("start", () => {
     expect(findBoard).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(findBoard).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("readNow", () => {
+  /**
+   * Switches to fake timers and silences the console, then makes a watcher
+   * without starting it. Each test sets what findBoard and readBoard return.
+   */
+  function makeWatcher() {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    watcher = createWatcher();
+    return { log, warn };
+  }
+
+  test("warns when it can't find the board", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+
+    watcher.internals.readNow();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "couldn't find the board:", "no board found");
   });
 });
