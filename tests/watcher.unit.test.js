@@ -1,6 +1,12 @@
 import { describe, test, expect, vi, afterEach } from "vitest";
 import { ChessNotesPosition } from "../src/position.js";
-import { createWatcher, LOG_PREFIX, SETTLE_MS } from "../src/watcher.js";
+import {
+  createWatcher,
+  LOG_PREFIX,
+  SETTLE_MS,
+  RETRY_MS,
+  MAX_RETRIES,
+} from "../src/watcher.js";
 
 /*
  * Unit tests for the watcher in src/watcher.js. Each test makes its own
@@ -173,5 +179,385 @@ describe("start", () => {
     expect(findBoard).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(findBoard).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("readNow", () => {
+  /**
+   * Switches to fake timers and silences the console, then makes a watcher
+   * without starting it. Each test sets what findBoard and readBoard return.
+   */
+  function makeWatcher() {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    watcher = createWatcher();
+    return { log, warn };
+  }
+
+  test("warns when it can't find the board", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+
+    watcher.internals.readNow();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "couldn't find the board:", "no board found");
+  });
+
+  test("doesn't read when it can't find the board", () => {
+    makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 5 boards" });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard");
+
+    watcher.internals.readNow();
+
+    expect(readBoard).not.toHaveBeenCalled();
+  });
+
+  test("doesn't retry when it can't find the board", () => {
+    makeWatcher();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 2 boards" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS); // so a retry, if there were one, would happen
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("warns once when it can't find the board for the same reason twice", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 3 boards" });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  test("warns again when it can't find the board for a new reason", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: false, reason: "no board found" })
+      .mockReturnValueOnce({ ok: false, reason: "found 2 boards" });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't find the board:", "no board found"],
+      [LOG_PREFIX, "couldn't find the board:", "found 2 boards"],
+    ]);
+  });
+
+  test("warns again for the same reason after the board was found", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: false, reason: "found 4 boards" })
+      .mockReturnValueOnce({ ok: true, board: document.createElement("div") })
+      .mockReturnValueOnce({ ok: false, reason: "found 4 boards" });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't find the board:", "found 4 boards"],
+      [LOG_PREFIX, "couldn't find the board:", "found 4 boards"],
+    ]);
+  });
+
+  test("reads the board it found", () => {
+    makeWatcher();
+    const board = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard").mockReturnValue({ ok: true, board });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+
+    expect(readBoard).toHaveBeenCalledTimes(1);
+    expect(readBoard.mock.calls[0][0]).toBe(board);
+  });
+
+  test("logs the position", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR",
+      "(White at bottom)",
+    );
+  });
+
+  test("logs the position with Black at the bottom", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR",
+      orientation: "black",
+    });
+
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR",
+      "(Black at bottom)",
+    );
+  });
+
+  test("doesn't log the same position twice", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  test("logs a new position", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR",
+        orientation: "white",
+      })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppp1p/6p1/8/8/6P1/PPPPPP1P/RNBQKBNR",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log.mock.calls).toEqual([
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR", "(White at bottom)"],
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppp1p/6p1/8/8/6P1/PPPPPP1P/RNBQKBNR", "(White at bottom)"],
+    ]);
+  });
+
+  test("logs the same position again after the board was lost", () => {
+    const { log } = makeWatcher();
+    const board = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: true, board })
+      .mockReturnValueOnce({ ok: false, reason: "no board found" })
+      .mockReturnValueOnce({ ok: true, board });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+
+    expect(log.mock.calls).toEqual([
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+    ]);
+  });
+
+  test("retries a failed read RETRY_MS later", () => {
+    makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "no pieces found" });
+
+    watcher.internals.readNow();
+
+    vi.advanceTimersByTime(RETRY_MS - 1);
+    expect(readBoard).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(readBoard).toHaveBeenCalledTimes(2);
+  });
+
+  test("doesn't warn while retries remain", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "two pieces on e4" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS - 1);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("warns once the retries run out", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "can't tell which way up the board is" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS);
+    vi.advanceTimersByTime(RETRY_MS); // so a further retry, if there were one, would happen
+
+    expect(readBoard).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "couldn't read the board:",
+      "can't tell which way up the board is",
+    );
+  });
+
+  test("a read that works resets the retries", () => {
+    const { warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard");
+    for (let i = 0; i < MAX_RETRIES; i++) {
+      readBoard.mockReturnValueOnce({ ok: false, reason: "piece N is between squares" });
+    }
+    readBoard
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/2N5/PPPPPPPP/R1BQKBNR",
+        orientation: "white",
+      })
+      .mockReturnValue({ ok: false, reason: "piece N is between squares" });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS); // the last retry works
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS - 1); // just before its last retry
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("a retry that works logs the position", () => {
+    const { log, warn } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "no pieces found" })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/7N/PPPPPPPP/RNBQKB1R",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      LOG_PREFIX,
+      "position:",
+      "rnbqkbnr/pppppppp/8/8/8/7N/PPPPPPPP/RNBQKB1R",
+      "(White at bottom)",
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("logs the same position again after the retries run out", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const position = {
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR",
+      orientation: "white",
+    };
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValueOnce(position);
+    for (let i = 0; i < MAX_RETRIES + 1; i++) {
+      readBoard.mockReturnValueOnce({ ok: false, reason: "unknown piece \"X\" (id x1)" });
+    }
+    readBoard.mockReturnValueOnce(position);
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS); // the retries run out
+    watcher.internals.readNow();
+
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  test("a retry finds the board again", () => {
+    makeWatcher();
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValueOnce({ ok: true, board: first })
+      .mockReturnValueOnce({ ok: true, board: second });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "two pieces on d5" })
+      .mockReturnValueOnce({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/3P4/PPP1PPPP/RNBQKBNR",
+        orientation: "white",
+      });
+
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS);
+
+    expect(readBoard).toHaveBeenCalledTimes(2);
+    expect(readBoard.mock.calls[1][0]).toBe(second);
+  });
+
+  test("a retry that works doesn't log the same position again", () => {
+    const { log } = makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const position = {
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/8/7P/PPPPPPP1/RNBQKBNR",
+      orientation: "white",
+    };
+    vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce(position)
+      .mockReturnValueOnce({ ok: false, reason: "no pieces found" })
+      .mockReturnValueOnce(position);
+
+    watcher.internals.readNow();
+    watcher.internals.readNow();
+    vi.advanceTimersByTime(RETRY_MS);
+
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

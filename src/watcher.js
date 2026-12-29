@@ -46,6 +46,7 @@ export function createWatcher() {
         retries++;
         scheduleRead(RETRY_MS);
       } else {
+        lastPlacement = null;
         console.warn(LOG_PREFIX, "couldn't read the board:", result.reason);
       }
       return;
@@ -82,5 +83,5 @@ export function createWatcher() {
     clearTimeout(timer);
   }
 
-  return { start, stop, scheduleRead };
+  return { start, stop, scheduleRead, internals: { readNow } }; // internals are for testing
 }
