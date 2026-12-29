@@ -736,4 +736,16 @@ describe("createWatcher", () => {
 
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
+
+  test("starting again after stop throws an error", () => {
+    useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+    watcher = createWatcher();
+
+    watcher.start();
+    watcher.stop();
+
+    expect(() => watcher.start()).toThrow(new Error("can't start again after stop"));
+  });
 });
