@@ -561,3 +561,30 @@ describe("readNow", () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("createWatcher", () => {
+  // The waits use advanceTimersByTimeAsync, so the MutationObserver callback
+  // gets its chance to run.
+
+  /**
+   * Switches to fake timers and silences the console. Each test makes its own
+   * watchers and sets what findBoard and readBoard return.
+   */
+  function useFakes() {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    return { log, warn };
+  }
+
+  test("a new watcher doesn't read the board", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+
+    watcher = createWatcher();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).not.toHaveBeenCalled();
+  });
+});
