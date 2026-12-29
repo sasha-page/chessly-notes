@@ -587,4 +587,13 @@ describe("createWatcher", () => {
 
     expect(findBoard).not.toHaveBeenCalled();
   });
+
+  test("a new watcher doesn't log anything", () => {
+    const { log, warn } = useFakes();
+
+    watcher = createWatcher();
+
+    expect(log).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
