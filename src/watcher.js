@@ -67,7 +67,11 @@ export function createWatcher() {
     scheduleRead(SETTLE_MS);
   });
 
-  /** Starts watching the page and reads the board straight away. */
+  /**
+   * Starts watching the page and reads the board straight away. A watcher
+   * starts once: a second call is ignored with a warning, and a call after
+   * stop throws an error.
+   */
   function start() {
     if (stopped) {
       throw new Error("can't start again after stop");
@@ -87,7 +91,11 @@ export function createWatcher() {
     scheduleRead(0);
   }
 
-  /** Stops watching the page and cancels any read still waiting. */
+  /**
+   * Stops watching the page and cancels any read still waiting. It is safe to
+   * call at any time and more than once, but the watcher can't be started
+   * again afterwards.
+   */
   function stop() {
     stopped = true;
     observer.disconnect();
