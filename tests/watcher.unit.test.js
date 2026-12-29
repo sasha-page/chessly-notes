@@ -561,3 +561,198 @@ describe("readNow", () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("createWatcher", () => {
+  // The waits use advanceTimersByTimeAsync, so the MutationObserver callback
+  // gets its chance to run.
+
+  /**
+   * Switches to fake timers and silences the console. Each test makes its own
+   * watchers and sets what findBoard and readBoard return.
+   */
+  function useFakes() {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    return { log, warn };
+  }
+
+  test("a new watcher doesn't read the board", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+
+    watcher = createWatcher();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).not.toHaveBeenCalled();
+  });
+
+  test("a new watcher doesn't log anything", () => {
+    const { log, warn } = useFakes();
+
+    watcher = createWatcher();
+
+    expect(log).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("a new watcher doesn't watch the page", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 2 boards" });
+
+    watcher = createWatcher();
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).not.toHaveBeenCalled();
+  });
+
+  test("a page change resets the retries", async () => {
+    const { warn } = useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "no pieces found" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(MAX_RETRIES * RETRY_MS); // the retries run out
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + MAX_RETRIES * RETRY_MS);
+
+    expect(readBoard).toHaveBeenCalledTimes(2 * (MAX_RETRIES + 1));
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't read the board:", "no pieces found"],
+      [LOG_PREFIX, "couldn't read the board:", "no pieces found"],
+    ]);
+  });
+
+  test("a page change replaces a retry still waiting", async () => {
+    useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "two pieces on f3" })
+      .mockReturnValue({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR",
+        orientation: "white",
+      });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read, which fails
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS); // the read the page change scheduled
+    expect(readBoard).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RETRY_MS - SETTLE_MS); // when the retry was due
+    expect(readBoard).toHaveBeenCalledTimes(2);
+  });
+
+  test("a retry waits longer than a page change", () => {
+    // "a page change replaces a retry still waiting" relies on this: the page
+    // change's read must come before the retry it replaces would have.
+    expect(RETRY_MS).toBeGreaterThan(SETTLE_MS);
+  });
+
+  test("two watchers each log the position", () => {
+    const { log } = useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/1P6/8/P1PPPPPP/RNBQKBNR",
+      orientation: "white",
+    });
+    watcher = createWatcher();
+    const other = createWatcher();
+
+    watcher.internals.readNow();
+    other.internals.readNow();
+
+    expect(log.mock.calls).toEqual([
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/1P6/8/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/1P6/8/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+    ]);
+  });
+
+  test("stopping one watcher leaves the other's read waiting", () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+    watcher = createWatcher();
+    const other = createWatcher();
+
+    watcher.scheduleRead(SETTLE_MS);
+    other.scheduleRead(SETTLE_MS);
+    watcher.stop();
+    vi.advanceTimersByTime(SETTLE_MS);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("a second start warns", async () => {
+    const { warn } = useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/6P1/8/PPPPPP1P/RNBQKBNR",
+      orientation: "white",
+    });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.start();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "already started");
+  });
+
+  test("a second start does nothing else", async () => {
+    const { log } = useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 3 boards" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(LOG_PREFIX, "loaded");
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("stopping twice does no harm", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 4 boards" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.stop();
+    watcher.stop();
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
+
+  test("starting again after stop throws an error", () => {
+    useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+    watcher = createWatcher();
+
+    watcher.start();
+    watcher.stop();
+
+    expect(() => watcher.start()).toThrow(new Error("can't start again after stop"));
+  });
+});
