@@ -628,4 +628,25 @@ describe("createWatcher", () => {
       [LOG_PREFIX, "couldn't read the board:", "no pieces found"],
     ]);
   });
+
+  test("a page change replaces a retry still waiting", async () => {
+    useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValueOnce({ ok: false, reason: "two pieces on f3" })
+      .mockReturnValue({
+        ok: true,
+        placement: "rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR",
+        orientation: "white",
+      });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read, which fails
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(RETRY_MS); // past when the retry was due
+
+    expect(readBoard).toHaveBeenCalledTimes(2);
+  });
 });
