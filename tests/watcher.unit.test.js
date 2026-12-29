@@ -720,4 +720,20 @@ describe("createWatcher", () => {
     expect(log).toHaveBeenCalledWith(LOG_PREFIX, "loaded");
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
+
+  test("stopping twice does no harm", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 4 boards" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.stop();
+    watcher.stop();
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
 });
