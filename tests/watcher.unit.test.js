@@ -206,6 +206,17 @@ describe("readNow", () => {
     expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "couldn't find the board:", "no board found");
   });
 
+  test("doesn't read when it can't find the board", () => {
+    makeWatcher();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 5 boards" });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard");
+
+    watcher.internals.readNow();
+
+    expect(readBoard).not.toHaveBeenCalled();
+  });
+
   test("doesn't retry when it can't find the board", () => {
     makeWatcher();
     const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
