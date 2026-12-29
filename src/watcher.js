@@ -21,6 +21,7 @@ export function createWatcher() {
   let timer = null;
   let retries = 0;
   let started = false;
+  let stopped = false; // a stopped watcher can't be started again
 
   function scheduleRead(delay) {
     clearTimeout(timer);
@@ -68,6 +69,9 @@ export function createWatcher() {
 
   /** Starts watching the page and reads the board straight away. */
   function start() {
+    if (stopped) {
+      throw new Error("can't start again after stop");
+    }
     if (started) {
       console.warn(LOG_PREFIX, "already started");
       return;
@@ -85,6 +89,7 @@ export function createWatcher() {
 
   /** Stops watching the page and cancels any read still waiting. */
   function stop() {
+    stopped = true;
     observer.disconnect();
     clearTimeout(timer);
   }
