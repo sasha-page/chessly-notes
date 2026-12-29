@@ -651,6 +651,12 @@ describe("createWatcher", () => {
     expect(readBoard).toHaveBeenCalledTimes(2);
   });
 
+  test("a retry waits longer than a page change", () => {
+    // "a page change replaces a retry still waiting" relies on this: the page
+    // change's read must come before the retry it replaces would have.
+    expect(RETRY_MS).toBeGreaterThan(SETTLE_MS);
+  });
+
   test("two watchers each log the position", () => {
     const { log } = useFakes();
     vi.spyOn(ChessNotesPosition, "findBoard")
