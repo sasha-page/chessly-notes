@@ -608,4 +608,24 @@ describe("createWatcher", () => {
 
     expect(findBoard).not.toHaveBeenCalled();
   });
+
+  test("a page change resets the retries", async () => {
+    const { warn } = useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    const readBoard = vi.spyOn(ChessNotesPosition, "readBoard")
+      .mockReturnValue({ ok: false, reason: "no pieces found" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(MAX_RETRIES * RETRY_MS); // the retries run out
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + MAX_RETRIES * RETRY_MS);
+
+    expect(readBoard).toHaveBeenCalledTimes(2 * (MAX_RETRIES + 1));
+    expect(warn.mock.calls).toEqual([
+      [LOG_PREFIX, "couldn't read the board:", "no pieces found"],
+      [LOG_PREFIX, "couldn't read the board:", "no pieces found"],
+    ]);
+  });
 });
