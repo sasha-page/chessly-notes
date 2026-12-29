@@ -670,4 +670,19 @@ describe("createWatcher", () => {
       [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/1P6/8/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
     ]);
   });
+
+  test("stopping one watcher leaves the other's read waiting", () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "no board found" });
+    watcher = createWatcher();
+    const other = createWatcher();
+
+    watcher.scheduleRead(SETTLE_MS);
+    other.scheduleRead(SETTLE_MS);
+    watcher.stop();
+    vi.advanceTimersByTime(SETTLE_MS);
+
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
 });
