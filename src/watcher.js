@@ -20,6 +20,7 @@ export function createWatcher() {
   let lastFindReason = null; // why findBoard last failed, null once a board is found
   let timer = null;
   let retries = 0;
+  let started = false;
 
   function scheduleRead(delay) {
     clearTimeout(timer);
@@ -67,6 +68,10 @@ export function createWatcher() {
 
   /** Starts watching the page and reads the board straight away. */
   function start() {
+    if (started) {
+      console.warn(LOG_PREFIX, "already started");
+    }
+    started = true;
     observer.observe(document.body, {
       childList: true,
       subtree: true,
