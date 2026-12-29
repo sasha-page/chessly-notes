@@ -596,4 +596,16 @@ describe("createWatcher", () => {
     expect(log).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
+
+  test("a new watcher doesn't watch the page", async () => {
+    useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 2 boards" });
+
+    watcher = createWatcher();
+    document.body.appendChild(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(findBoard).not.toHaveBeenCalled();
+  });
 });
