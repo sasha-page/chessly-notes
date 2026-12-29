@@ -278,7 +278,7 @@ describe("readNow", () => {
     watcher.internals.readNow();
 
     expect(readBoard).toHaveBeenCalledTimes(1);
-    expect(readBoard).toHaveBeenCalledWith(board);
+    expect(readBoard.mock.calls[0][0]).toBe(board);
   });
 
   test("logs the position", () => {
