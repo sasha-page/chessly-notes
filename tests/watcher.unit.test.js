@@ -704,4 +704,20 @@ describe("createWatcher", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "already started");
   });
+
+  test("a second start does nothing else", async () => {
+    const { log } = useFakes();
+    const findBoard = vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: false, reason: "found 3 boards" });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(LOG_PREFIX, "loaded");
+    expect(findBoard).toHaveBeenCalledTimes(1);
+  });
 });
