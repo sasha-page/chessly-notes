@@ -212,7 +212,7 @@ describe("readNow", () => {
       .mockReturnValue({ ok: false, reason: "found 2 boards" });
 
     watcher.internals.readNow();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(RETRY_MS); // so a retry, if there were one, would happen
 
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
