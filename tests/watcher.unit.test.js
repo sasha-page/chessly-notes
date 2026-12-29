@@ -424,7 +424,7 @@ describe("readNow", () => {
 
     watcher.internals.readNow();
     vi.advanceTimersByTime(MAX_RETRIES * RETRY_MS);
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(RETRY_MS); // so a further retry, if there were one, would happen
 
     expect(readBoard).toHaveBeenCalledTimes(MAX_RETRIES + 1);
     expect(warn).toHaveBeenCalledTimes(1);
