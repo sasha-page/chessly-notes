@@ -685,4 +685,23 @@ describe("createWatcher", () => {
 
     expect(findBoard).toHaveBeenCalledTimes(1);
   });
+
+  test("a second start warns", async () => {
+    const { warn } = useFakes();
+    vi.spyOn(ChessNotesPosition, "findBoard")
+      .mockReturnValue({ ok: true, board: document.createElement("div") });
+    vi.spyOn(ChessNotesPosition, "readBoard").mockReturnValue({
+      ok: true,
+      placement: "rnbqkbnr/pppppppp/8/8/6P1/8/PPPPPP1P/RNBQKBNR",
+      orientation: "white",
+    });
+    watcher = createWatcher();
+
+    watcher.start();
+    await vi.advanceTimersByTimeAsync(0); // the first read
+    watcher.start();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(LOG_PREFIX, "already started");
+  });
 });
