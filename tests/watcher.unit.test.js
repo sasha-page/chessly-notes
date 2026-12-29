@@ -381,7 +381,10 @@ describe("readNow", () => {
     watcher.internals.readNow();
     watcher.internals.readNow();
 
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log.mock.calls).toEqual([
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+      [LOG_PREFIX, "position:", "rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR", "(White at bottom)"],
+    ]);
   });
 
   test("retries a failed read RETRY_MS later", () => {
