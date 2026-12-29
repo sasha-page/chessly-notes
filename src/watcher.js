@@ -70,6 +70,7 @@ export function createWatcher() {
   function start() {
     if (started) {
       console.warn(LOG_PREFIX, "already started");
+      return;
     }
     started = true;
     observer.observe(document.body, {
