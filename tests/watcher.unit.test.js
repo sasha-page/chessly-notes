@@ -645,8 +645,9 @@ describe("createWatcher", () => {
     watcher.start();
     await vi.advanceTimersByTimeAsync(0); // the first read, which fails
     document.body.appendChild(document.createElement("div"));
-    await vi.advanceTimersByTimeAsync(RETRY_MS); // past when the retry was due
-
+    await vi.advanceTimersByTimeAsync(SETTLE_MS); // the read the page change scheduled
+    expect(readBoard).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RETRY_MS - SETTLE_MS); // when the retry was due
     expect(readBoard).toHaveBeenCalledTimes(2);
   });
 
